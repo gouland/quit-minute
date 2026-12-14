@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { demoLogs } from '../data/demo'
-import { historyKey, readHistory, writeHistory } from '../lib/storage'
-import { getTmdbConnection, tmdbKeyStorage, type TmdbConnection } from '../lib/tmdb'
+import { demoCandidates, demoLogs } from '../data/demo'
+import { historyKey, readLibrary, writeLibrary, type Library } from '../lib/storage'
+import { sameMovie } from '../lib/movies'
+import { hasLiveTmdb, removeLegacyTmdbKey } from '../lib/tmdb'
 import { OverallChart, SegmentChart } from '../features/analysis/Charts'
 import { analyze, getVerdict } from '../features/analysis/model'
 import { LogScreen } from '../features/log/LogScreen'
 import { Recommendations } from '../features/recommendations/Recommendations'
 import { downloadShareCard } from '../features/share/share'
-import type { HistoryEntry, Reaction, WatchLog } from '../types'
+import type { HistoryEntry, Movie, Reaction, WatchLog } from '../types'
 import { Icon } from './Icon'
 
 const pages = [
@@ -22,24 +23,25 @@ function getPage() {
 
 function initialHistory() {
   try {
-    return { logs: readHistory(), error: '' }
+    return { library: readLibrary(), error: '' }
   } catch {
-    return { logs: [], error: 'Your browser could not read your saved watch history.' }
+    return { library: { logs: [], watchlist: [] }, error: 'Your browser could not read your saved watch history.' }
   }
 }
 
 export function App() {
   const [page, setPage] = useState(getPage)
   const [personal, setPersonal] = useState(initialHistory)
-  const [tmdbConnection, setTmdbConnection] = useState<TmdbConnection>(getTmdbConnection)
-  const [demo, setDemo] = useState<HistoryEntry[] | null>(null)
+  const [demo, setDemo] = useState<Library | null>(null)
   const [shareStatus, setShareStatus] = useState('')
   const main = useRef<HTMLElement>(null)
-  const history = demo ?? personal.logs
+  const { logs: history, watchlist } = demo ?? personal.library
   const logs = useMemo(() => history.filter((entry): entry is WatchLog => 'movie' in entry), [history])
   const analysis = useMemo(() => analyze(logs), [logs])
   const quitCount = logs.filter(({ outcome }) => outcome.kind === 'quit').length
   const verdict = getVerdict(analysis, quitCount)
+
+  useEffect(removeLegacyTmdbKey, [])
 
   useEffect(() => {
     function onHash() {
@@ -51,7 +53,6 @@ export function App() {
     }
     function onStorage(event: StorageEvent) {
       if (event.key === historyKey || event.key === null) setPersonal(initialHistory())
-      if (event.key === tmdbKeyStorage || event.key === null) setTmdbConnection(getTmdbConnection())
     }
     window.addEventListener('hashchange', onHash)
     window.addEventListener('storage', onStorage)
@@ -62,29 +63,44 @@ export function App() {
   }, [page])
 
   function startDemo() {
-    setDemo(demoLogs)
+    setDemo({ logs: demoLogs, watchlist: demoCandidates })
     setShareStatus('')
     location.hash = 'curve'
   }
 
-  function updateHistory(update: (entries: HistoryEntry[]) => HistoryEntry[]) {
+  function updateLibrary(update: (library: Library) => Library) {
     if (demo) {
       setDemo((current) => current ? update(current) : current)
       return
     }
-    const updated = update(readHistory())
-    writeHistory(updated)
-    setPersonal({ logs: updated, error: '' })
+    const updated = update(readLibrary())
+    writeLibrary(updated)
+    setPersonal({ library: updated, error: '' })
   }
 
   function save(log: HistoryEntry) {
-    updateHistory((entries) => [log, ...entries])
+    updateLibrary(({ logs, watchlist }) => ({
+      logs: [log, ...logs],
+      watchlist: 'movie' in log ? watchlist.filter((movie) => !sameMovie(movie, log.movie)) : watchlist,
+    }))
   }
 
   function reactToMovie(id: string, reaction: Reaction | undefined) {
-    updateHistory((entries) => entries.map((entry) =>
+    updateLibrary((library) => ({ ...library, logs: library.logs.map((entry) =>
       entry.id === id && 'movie' in entry ? { ...entry, reaction } : entry,
-    ))
+    ) }))
+  }
+
+  function addToWatchlist(movie: Movie) {
+    updateLibrary((library) => ({
+      ...library, watchlist: [movie, ...library.watchlist.filter((saved) => !sameMovie(saved, movie))],
+    }))
+  }
+
+  function removeFromWatchlist(movie: Movie) {
+    updateLibrary((library) => ({
+      ...library, watchlist: library.watchlist.filter((saved) => !sameMovie(saved, movie)),
+    }))
   }
 
   async function share() {
@@ -160,16 +176,15 @@ export function App() {
         </div>
         <SegmentChart analysis={analysis} />
       </>}
-      {page === 'log' && <LogScreen key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={history}
-        connection={tmdbConnection} onConnectionChange={() => setTmdbConnection(getTmdbConnection())}
-        onSave={save} onReaction={reactToMovie} onDemo={startDemo} />}
-      {page === 'picks' && <Recommendations key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={logs} analysis={analysis}
-        tmdbConnected={Boolean(tmdbConnection)} onLog={() => { location.hash = 'log' }} onDemo={startDemo} />}
+      {page === 'log' && <LogScreen key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={history} watchlist={watchlist}
+        onSave={save} onReaction={reactToMovie} onAddToWatchlist={addToWatchlist} onRemoveFromWatchlist={removeFromWatchlist} />}
+      {page === 'picks' && <Recommendations key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={logs} watchlist={watchlist} analysis={analysis}
+        onLog={() => { location.hash = 'log' }} onDemo={startDemo} />}
       <footer><p>Watch history stays in this browser.</p>
-        <div className="credits">
+        {hasLiveTmdb && <div className="credits">
           <a href="https://www.themoviedb.org" aria-label="The Movie Database"><img src={`${import.meta.env.BASE_URL}tmdb.svg`} alt="TMDB" width="64" /></a>
           <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
-        </div>
+        </div>}
       </footer>
     </main>
   </>

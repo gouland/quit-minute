@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../app/Icon'
 import { Poster } from '../../app/Poster'
-import { demoCandidates, demoSeries } from '../../data/demo'
-import { getMovie, getSeries, searchTitles, type TitleResult, type TmdbConnection } from '../../lib/tmdb'
+import { demoSeries } from '../../data/demo'
+import { getMovie, getSeries, hasLiveTmdb, searchTitles, type TitleResult } from '../../lib/tmdb'
 import type { HistoryEntry, Movie, Reaction, Series } from '../../types'
 import { ReactionSelect } from './ReactionSelect'
-import { TmdbSetup } from './TmdbSetup'
+import { ManualTitleForm } from './ManualTitleForm'
 import { formatDuration, seasonLabel, WatchOutcomeForm } from './WatchOutcomeForm'
 
 type SearchResult = { kind: 'demo'; title: Movie | Series } | { kind: 'tmdb'; result: TitleResult }
@@ -19,14 +19,14 @@ function outcomeLabel(entry: HistoryEntry) {
   return entry.outcome.kind === 'quit' ? `Quit at ${formatDuration(entry.outcome.minute)}` : 'Finished'
 }
 
-export function LogScreen({ demo, logs, connection, onConnectionChange, onSave, onReaction, onDemo }: {
+export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWatchlist, onRemoveFromWatchlist }: {
   demo: boolean
   logs: HistoryEntry[]
-  connection: TmdbConnection
-  onConnectionChange: () => void
+  watchlist: Movie[]
   onSave: (log: HistoryEntry) => void
   onReaction: (id: string, reaction: Reaction | undefined) => void
-  onDemo: () => void
+  onAddToWatchlist: (movie: Movie) => void
+  onRemoveFromWatchlist: (movie: Movie) => void
 }) {
   const [kind, setKind] = useState<'movie' | 'tv'>('movie')
   const [query, setQuery] = useState('')
@@ -35,10 +35,10 @@ export function LogScreen({ demo, logs, connection, onConnectionChange, onSave, 
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [historyError, setHistoryError] = useState('')
+  const [watchlistError, setWatchlistError] = useState('')
   const active = useRef<AbortController | null>(null)
   const isTv = kind === 'tv'
   const media = isTv ? 'TV shows' : 'movies'
-  const canSearch = demo || Boolean(connection)
 
   useEffect(() => () => active.current?.abort(), [])
 
@@ -65,7 +65,7 @@ export function LogScreen({ demo, logs, connection, onConnectionChange, onSave, 
     setStatus(`Searching ${media}…`)
     try {
       const matches: SearchResult[] = demo
-        ? (isTv ? demoSeries : demoCandidates).filter((candidate) => candidate.title.toLowerCase().includes(term.toLowerCase()))
+        ? (isTv ? demoSeries : watchlist).filter((candidate) => candidate.title.toLowerCase().includes(term.toLowerCase()))
           .map((candidate) => ({ kind: 'demo', title: candidate }))
         : (await searchTitles(kind, term, controller.signal)).map((result) => ({ kind: 'tmdb', result }))
       if (controller.signal.aborted) return
@@ -121,32 +121,46 @@ export function LogScreen({ demo, logs, connection, onConnectionChange, onSave, 
     }
   }
 
-  function changeConnection() {
+  function chooseTitle(item: Movie | Series) {
     active.current?.abort()
+    setKind('seasons' in item ? 'tv' : 'movie')
     setResults([])
-    setTitle(null)
-    setError('')
     setStatus('')
-    onConnectionChange()
+    setError('')
+    setTitle(item)
+  }
+
+  function addMovie(movie: Movie) {
+    onAddToWatchlist(movie)
+    setTitle(null)
+    setStatus(`Added ${movie.title} to your watchlist.`)
+  }
+
+  function removeMovie(movie: Movie) {
+    try {
+      onRemoveFromWatchlist(movie)
+      setWatchlistError('')
+    } catch {
+      setWatchlistError('Your browser could not update your watchlist.')
+    }
   }
 
   return <div className="inner-view">
     <header className="view-heading"><h1>Watch log</h1><p>Tell the data where you walked out.</p></header>
     <section className="panel log-form" aria-labelledby="log-title">
       <div className="panel-head"><div><h2 id="log-title">Log a {isTv ? 'TV show' : 'movie'}</h2>
-        <p>{demo ? `Try the demo title “${isTv ? 'Station' : 'Mars'}”.` : 'Find a title and record where you stopped watching.'}</p>
+        <p>{demo ? `Try the demo title “${isTv ? 'Station' : 'Mars'}”.` : 'Enter a title and record where you stopped watching.'}</p>
       </div>
       <div className="toggle" role="group" aria-label="Type of watch">
         <button type="button" aria-pressed={!isTv} onClick={() => switchKind('movie')}>Movies</button>
         <button type="button" aria-pressed={isTv} onClick={() => switchKind('tv')}>TV shows</button>
       </div></div>
-      {!demo && connection !== 'build' && <TmdbSetup connection={connection} onChange={changeConnection} onDemo={onDemo} />}
-      <form className="search-bar" role="search" onSubmit={search}>
+      {(hasLiveTmdb || demo) && <form className="search-bar" role="search" onSubmit={search}>
         <label className="sr-only" htmlFor="movie-search">{isTv ? 'TV show' : 'Movie'} title</label>
         <div className="search-field"><Icon name="search" /><input id="movie-search" type="search" placeholder={isTv ? 'Search for a TV show…' : 'Search for a movie…'} required
-          value={query} onChange={(event) => setQuery(event.target.value)} disabled={!canSearch} /></div>
-        <button className="button primary" disabled={!canSearch}>Search</button>
-      </form>
+          maxLength={120} value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+        <button className="button primary">Search</button>
+      </form>}
       <p className="status" role="status">{status}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {results.length > 0 && <ul className="search-results">
@@ -161,7 +175,29 @@ export function LogScreen({ demo, logs, connection, onConnectionChange, onSave, 
           </li>
         })}
       </ul>}
-      {title && <WatchOutcomeForm title={title} onSave={save} />}
+      {title ? <>
+        <WatchOutcomeForm key={`${kind}:${title.tmdbId ?? title.title}`} title={title} onSave={save} />
+        <div className="actions">
+          {'runtimeMinutes' in title && <button className="button secondary" type="button" onClick={() => {
+            try { addMovie(title) } catch { setError('Your browser could not save this movie to the watchlist.') }
+          }}>Add to watchlist</button>}
+          <button className="text-button" type="button" onClick={() => setTitle(null)}>Choose another title</button>
+        </div>
+      </> : <ManualTitleForm key={kind} isTv={isTv} onChoose={chooseTitle} onAddToWatchlist={addMovie} />}
+    </section>
+    <section className="panel" aria-labelledby="watchlist-title">
+      <div className="panel-head"><div><h2 id="watchlist-title">Watchlist</h2><p>Movies you want to watch next.</p></div></div>
+      {watchlistError && <p className="error" role="alert">{watchlistError}</p>}
+      {watchlist.length ? <ul className="history">
+        {watchlist.map((movie) => <li key={movie.tmdbId ?? movie.title}>
+          <Poster path={movie.posterPath} /><div className="history-title"><strong>{movie.title}</strong>
+            <small>{[...movie.genres.map(({ name }) => name), formatDuration(movie.runtimeMinutes)].join(' · ')}</small></div>
+          <div className="history-actions">
+            <button className="button secondary compact" type="button" onClick={() => chooseTitle(movie)}>Log watch</button>
+            <button className="text-button" type="button" aria-label={`Remove ${movie.title} from watchlist`} onClick={() => removeMovie(movie)}>Remove</button>
+          </div>
+        </li>)}
+      </ul> : <p className="empty-copy">Add a movie to see it here and in your recommendations.</p>}
     </section>
     <section className="panel" aria-labelledby="history-title">
       <div className="panel-head"><div><h2 id="history-title">Watch history</h2><p>{logs.length} {logs.length === 1 ? 'watch' : 'watches'} logged</p></div></div>

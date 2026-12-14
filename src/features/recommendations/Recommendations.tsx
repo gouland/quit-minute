@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../app/Icon'
 import { Poster } from '../../app/Poster'
-import { demoCandidates } from '../../data/demo'
-import { discoverMovies } from '../../lib/tmdb'
+import { sameMovie } from '../../lib/movies'
+import { discoverMovies, hasLiveTmdb } from '../../lib/tmdb'
 import type { Movie, WatchLog } from '../../types'
 import type { Analysis } from '../analysis/model'
 import { buildTasteProfile, rankMovies } from './taste'
 
-export function Recommendations({ demo, logs, analysis, tmdbConnected, onLog, onDemo }: {
+export function Recommendations({ demo, logs, watchlist, analysis, onLog, onDemo }: {
   demo: boolean
   logs: WatchLog[]
+  watchlist: Movie[]
   analysis: Analysis
-  tmdbConnected: boolean
   onLog: () => void
   onDemo: () => void
 }) {
@@ -21,9 +21,10 @@ export function Recommendations({ demo, logs, analysis, tmdbConnected, onLog, on
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const taste = useMemo(() => buildTasteProfile(logs), [logs])
+  const canDiscover = hasLiveTmdb && !demo
 
   useEffect(() => {
-    if (demo || !tmdbConnected || !logs.length) return
+    if (!canDiscover || !logs.length) return
     const controller = new AbortController()
     const watched = new Set(logs.flatMap(({ movie }) => movie.tmdbId === null ? [] : [movie.tmdbId]))
     const favorites = mode === 'taste' ? taste.favorites.map(({ genre }) => genre.id) : []
@@ -38,11 +39,11 @@ export function Recommendations({ demo, logs, analysis, tmdbConnected, onLog, on
       setStatus('error')
     })
     return () => controller.abort()
-  }, [demo, logs, taste, mode, attempt, tmdbConnected])
+  }, [canDiscover, logs, taste, mode, attempt])
 
-  const candidates = demo
-    ? demoCandidates.filter((movie) => !logs.some((log) => log.movie.title === movie.title))
-    : movies
+  const discoveries = canDiscover && status === 'ready' ? movies : []
+  const candidates = [...watchlist, ...discoveries.filter((movie) => !watchlist.some((saved) => sameMovie(movie, saved)))]
+    .filter((movie) => !logs.some((log) => sameMovie(log.movie, movie)))
   const ranked = rankMovies(candidates, analysis, mode === 'taste' ? taste : undefined)
 
   function switchMode(next: typeof mode) {
@@ -70,10 +71,7 @@ export function Recommendations({ demo, logs, analysis, tmdbConnected, onLog, on
             <span>{watches} {watches === 1 ? 'watch' : 'watches'}</span></li>)}
         </ul> : <p className="empty-copy">No clear favorite genre yet.</p>}
       </section>
-      {!demo && !tmdbConnected ? <section className="panel">
-        <h2>Connect TMDB</h2><p>Connect a TMDB key in Watch log to discover movies.</p>
-        <button className="text-button" onClick={onLog}>Open Watch log <Icon name="chevron" size={16} /></button>
-      </section> : <section className="panel" aria-labelledby="picks-title">
+      <section className="panel" aria-labelledby="picks-title">
         <div className="panel-head"><div><h2 id="picks-title">{mode === 'taste' ? 'Picked for your taste' : 'Your lowest-risk picks'}</h2>
           <p>{mode === 'taste' ? 'Ranked by the genres you tend to enjoy, with quit risk as a second signal.'
             : 'Ranked by the estimated chance you’ll quit before the credits.'}</p></div>
@@ -82,10 +80,10 @@ export function Recommendations({ demo, logs, analysis, tmdbConnected, onLog, on
             <button type="button" aria-pressed={mode === 'risk'} onClick={() => switchMode('risk')}>Lowest quit risk</button>
           </div>
         </div>
-        {!demo && status === 'loading' ? <p role="status">Checking TMDB for new picks…</p>
-          : !demo && status === 'error' ? <><p role="alert" className="error">{error}</p>
-            <button className="button secondary" onClick={() => { setStatus('loading'); setAttempt((current) => current + 1) }}>Try again</button></>
-          : ranked.length ? <ol className="recommendations">
+        {canDiscover && status === 'loading' && <p role="status">Checking TMDB for new picks…</p>}
+        {canDiscover && status === 'error' && <><p role="alert" className="error">{error}</p>
+          <button className="button secondary" onClick={() => { setStatus('loading'); setAttempt((current) => current + 1) }}>Try again</button></>}
+        {ranked.length ? <ol className="recommendations">
             {ranked.map(({ movie, matches, risk, beyondHistory }) => <li key={movie.tmdbId ?? movie.title}>
               <Poster path={movie.posterPath} /><div className="history-title"><strong>{movie.title}</strong>
                 <small>{[...movie.genres.map(({ name }) => name), `${movie.runtimeMinutes} min`].join(' · ')}</small>
@@ -94,8 +92,11 @@ export function Recommendations({ demo, logs, analysis, tmdbConnected, onLog, on
               </div>
               <div className="risk"><strong>{Math.round(risk * 100)}%</strong><small>quit risk</small></div>
             </li>)}
-          </ol> : <p className="empty-copy">There are no new movies in this candidate pool.</p>}
-      </section>}
+          </ol> : (!canDiscover || status !== 'loading') && <>
+          <p className="empty-copy">Add unwatched movies to your watchlist to see them ranked here.</p>
+          <button className="text-button" onClick={onLog}>Open watch log <Icon name="chevron" size={16} /></button>
+        </>}
+      </section>
     </>}
   </div>
 }

@@ -1,42 +1,16 @@
 import type { Genre, Movie, Series } from '../types'
 
-const buildKey = import.meta.env.VITE_TMDB_API_KEY?.trim()
-export const tmdbKeyStorage = 'quit-minute:tmdb-key'
+const apiUrl = import.meta.env.VITE_TMDB_API_URL?.trim() ||
+  document.querySelector<HTMLMetaElement>('meta[name="quit-minute-tmdb"]')?.content
+export const hasLiveTmdb = Boolean(apiUrl)
 
-function readBrowserKey(storage: 'localStorage' | 'sessionStorage') {
-  try {
-    return window[storage].getItem(tmdbKeyStorage) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-export function getTmdbConnection() {
-  if (readBrowserKey('sessionStorage')) return 'session'
-  if (readBrowserKey('localStorage')) return 'remembered'
-  return buildKey ? 'build' : null
-}
-
-export type TmdbConnection = ReturnType<typeof getTmdbConnection>
-
-export function saveBrowserKey(key: string, remember: boolean) {
-  if (remember) {
-    localStorage.setItem(tmdbKeyStorage, key)
-    if (readBrowserKey('sessionStorage')) sessionStorage.removeItem(tmdbKeyStorage)
-  } else {
-    sessionStorage.setItem(tmdbKeyStorage, key)
-  }
-}
-
-export function rememberBrowserKey() {
-  const key = readBrowserKey('sessionStorage')
-  if (!key) throw new Error('This tab has no TMDB connection to remember.')
-  saveBrowserKey(key, true)
-}
-
-export function clearBrowserKey() {
+export function removeLegacyTmdbKey() {
   for (const storage of ['localStorage', 'sessionStorage'] as const) {
-    if (readBrowserKey(storage)) window[storage].removeItem(tmdbKeyStorage)
+    try {
+      window[storage].removeItem('quit-minute:tmdb-key')
+    } catch {
+      // The app also works when browser storage is disabled.
+    }
   }
 }
 
@@ -57,27 +31,23 @@ type SeriesResult = {
 export type TitleResult = { id: number; title: string; posterPath: string | null; year?: string }
 
 export function posterUrl(path: string | null) {
-  return path ? `https://image.tmdb.org/t/p/w342${path}` : null
+  return hasLiveTmdb && path ? `https://image.tmdb.org/t/p/w342${path}` : null
 }
 
-async function request<T>(path: string, params: Record<string, string>, signal: AbortSignal,
-  apiKey = readBrowserKey('sessionStorage') || readBrowserKey('localStorage') || buildKey) {
-  if (!apiKey) throw new Error('Connect TMDB in Watch log to use live search.')
-  const url = new URL(`https://api.themoviedb.org/3/${path}`)
-  url.search = new URLSearchParams({ ...params, api_key: apiKey }).toString()
+async function request<T>(path: string, params: Record<string, string>, signal: AbortSignal) {
+  if (!apiUrl) throw new Error('Live movie data is unavailable. You can still add a title manually.')
+  const url = new URL(apiUrl, window.location.origin)
+  url.search = new URLSearchParams({ path, ...params }).toString()
   const response = await fetch(url, { signal })
-  if (response.status === 401) throw new Error('TMDB rejected the key. Check that you’re using the API Key (v3 auth).')
   if (response.status === 429) throw new Error('TMDB needs a breather. Try again in a moment.')
-  if (!response.ok) throw new Error('TMDB is unavailable right now. Try again in a moment.')
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('Live movie data is unavailable. Try again in a moment or use demo data.')
+  }
   return await response.json() as T
 }
 
-export async function verifyTmdbKey(key: string, signal: AbortSignal) {
-  await request('configuration', {}, signal, key)
-}
-
 export async function searchTitles(kind: 'movie' | 'tv', query: string, signal: AbortSignal): Promise<TitleResult[]> {
-  const params = { query, include_adult: 'false', language: 'en-US' }
+  const params = { query }
   if (kind === 'tv') {
     const data = await request<{ results: SeriesResult[] }>('search/tv', params, signal)
     return data.results.slice(0, 8).map((item) => ({
@@ -92,7 +62,7 @@ export async function searchTitles(kind: 'movie' | 'tv', query: string, signal: 
 
 export async function getMovie(id: number, signal: AbortSignal): Promise<Movie | null> {
   const result = await request<MovieResult & { genres: Genre[]; runtime: number | null }>(
-    `movie/${id}`, { language: 'en-US' }, signal,
+    `movie/${id}`, {}, signal,
   )
   if (!result.runtime || result.runtime < 1) return null
   return {
@@ -103,7 +73,7 @@ export async function getMovie(id: number, signal: AbortSignal): Promise<Movie |
 
 export async function getSeries(id: number, signal: AbortSignal): Promise<Series> {
   const result = await request<SeriesResult & { genres: Genre[]; seasons: { season_number: number }[] }>(
-    `tv/${id}`, { language: 'en-US' }, signal,
+    `tv/${id}`, {}, signal,
   )
   return {
     tmdbId: result.id, title: result.name, posterPath: result.poster_path, genres: result.genres,
@@ -121,10 +91,7 @@ export async function discoverMovies(watched: ReadonlySet<number>, signal: Abort
   for (const { filters, pageLimit, candidateLimit } of pools) {
     for (let page = 1; page <= pageLimit && candidates.length < candidateLimit; page += 1) {
       const data = await request<{ results: MovieResult[]; total_pages: number }>(
-        'discover/movie',
-        { sort_by: 'popularity.desc', 'vote_count.gte': '100', 'with_runtime.gte': '60',
-          include_adult: 'false', include_video: 'false', language: 'en-US', page: String(page), ...filters },
-        signal,
+        'discover/movie', { page: String(page), ...filters }, signal,
       )
       for (let index = 0; index < data.results.length && candidates.length < candidateLimit; index += 5) {
         const ids = data.results.slice(index, index + 5).flatMap(({ id }) => {

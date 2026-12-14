@@ -114,22 +114,18 @@ th, td { padding: 7px; border-bottom: 1px solid var(--line); }
 .search-bar { display: flex; gap: 8px; margin-top: 15px; }
 .search-field { flex: 1; display: flex; align-items: center; min-width: 0; gap: 8px; padding: 0 10px; border: 1px solid #51445c; border-radius: 8px; color: var(--muted); background: #111014; }
 .search-field:focus-within { outline: 2px solid #d7beff; outline-offset: 2px; }
+.manual-title { margin-top: 14px; }
+.manual-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 145px); gap: 10px; align-items: end; }
+.manual-field { display: grid; min-width: 0; gap: 5px; color: var(--muted); }
+.manual-field input { min-width: 0; width: 100%; min-height: 42px; border: 1px solid #51445c; border-radius: 8px; padding: 8px; background: #111014; color: #f4eaf9; }
+.manual-genres { margin-top: 10px; font-size: .85rem; color: var(--muted); }
+.manual-genres summary { width: fit-content; cursor: pointer; padding: 5px 0; }
+.genre-choices { display: flex; flex-wrap: wrap; gap: 5px 11px; margin-top: 6px; }
+.genre-choices label { display: inline-flex; align-items: center; gap: 5px; min-height: 27px; }
+.genre-choices input { accent-color: var(--accent); }
 .search-field svg { flex: none; }
 input[type="search"] { width: 100%; min-width: 0; background: none; color: #f4eaf9; border: 0; outline: 0; padding: 9px 0; }
 input::placeholder { color: #a59bad; }
-.setup-message { margin-top: 12px; color: var(--muted); font-size: .85rem; }
-.setup-message .button { margin-top: 10px; }
-.tmdb-setup { padding: 13px; border: 1px solid #443552; border-radius: 8px; background: #1e1925; }
-.tmdb-setup h3 { color: #f2eef5; margin-bottom: 4px; }
-.tmdb-setup a { color: var(--accent); }
-.tmdb-key-field { display: grid; gap: 4px; margin-top: 12px; width: min(100%, 320px); }
-.tmdb-key-field input { min-height: 39px; min-width: 0; padding: 7px 9px; border: 1px solid #51445c; border-radius: 7px; background: #111014; color: #f4eaf9; }
-.tmdb-remember { display: flex; align-items: flex-start; gap: 7px; width: fit-content; margin-top: 11px; color: #e8dff0; }
-.tmdb-remember input { accent-color: var(--accent); }
-.tmdb-remember small { display: block; color: var(--muted); }
-.tmdb-setup .actions { margin-top: 10px; }
-.tmdb-setup .button { margin-top: 0; }
-.tmdb-connected { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 code { overflow-wrap: anywhere; color: #dcc6ff; }
 .search-results, .history, .recommendations { padding: 0; margin: 10px 0 0; list-style: none; }
 .search-results button, .history li, .recommendations li { display: flex; align-items: center; width: 100%; gap: 10px; min-height: 62px; padding: 7px 0; border: 0; border-bottom: 1px solid var(--line); }

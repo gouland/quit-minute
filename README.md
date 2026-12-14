@@ -9,15 +9,26 @@ Predict when you’ll abandon a movie using survival analysis and your own watch
 ## Setup
 
 1. Use Node.js 22 and run `npm ci`.
-2. Copy `.env.example` to `.env` and set `VITE_TMDB_API_KEY` to your [TMDB v3 API key](https://developer.themoviedb.org/docs/getting-started).
-3. Run `npm run dev`. Choose **Try demo data** to explore 40 fictional watches and sample recommendations without a key. Demo edits reset when you exit demo mode or reload.
-4. Run `npm test` for the Vitest suite and `npm run build` for the production site.
+2. Run `npm run dev`. Enter a title and runtime in **Watch log**, then log the outcome or add the movie to your watchlist. **Try demo data** loads 40 fictional watches and a sample watchlist. Demo edits reset when you exit demo mode or reload.
+3. Run `npm test` for the Vitest suite and `npm run build` for the production site.
 
-The app runs in the browser and saves personal watch logs to localStorage. On the hosted site, open **Watch log → Connect TMDB** with a v3 API key. **Remember this browser** saves the key on this browser profile until you disconnect or clear site data. Uncheck it for a tab-only connection. Demo data works without a key. Keep `.env` out of Git and leave the Pages build key unset. Vite bundles any `VITE_TMDB_API_KEY` provided during the build into the public JavaScript.
+Watch history and watchlists stay in browser localStorage. The static app ranks unwatched movies on your watchlist using your taste and quit curve.
 
 Log a movie quit in minutes or in hours and minutes. For a TV show, pick the season where you stopped. Both appear in Watch history. The quit curve and recommendations use movie entries.
 
-To deploy on GitHub Pages, select **GitHub Actions** under **Settings → Pages** and push to `main`. The workflow tests, builds, and deploys the site.
+## Deploy the static app
+
+In GitHub, select **GitHub Actions** under **Settings → Pages**, then run **Deploy quit-minute to Pages**. The default deployment supports manual logging and watchlist recommendations without any API key.
+
+## Optional self-hosted search and posters
+
+The included Node server hosts the app and keeps the TMDB key on your own server. It enables automatic movie and TV search, posters, and TMDB Discover recommendations. Visitors use the same Watch log and need no credentials.
+
+1. On your server, copy `.env.example` to `.env` and set `TMDB_API_KEY` to your [TMDB v3 API key](https://developer.themoviedb.org/docs/getting-started). Keep `.env` out of Git.
+2. Run `npm ci`, `npm run build`, and `npm run serve` with Node.js 22.16 or later.
+3. Open `http://127.0.0.1:4173`. Set `QUIT_MINUTE_HOST` and `QUIT_MINUTE_PORT` to match your server setup. For a public site, serve it over HTTPS through your reverse proxy.
+
+To keep using GitHub Pages as the frontend with your own backend, set `TMDB_ALLOWED_ORIGIN` on the Node server to your Pages origin, such as `https://YOUR-USERNAME.github.io`. In GitHub, set the Actions repository variable `VITE_TMDB_API_URL` to the HTTPS URL of your server’s `/api/tmdb` route and run the Pages workflow again. Only the endpoint URL goes into the public build.
 
 ## How the math works
 
@@ -25,7 +36,7 @@ At each quit minute, Kaplan–Meier multiplies the previous chance of still watc
 
 Median survival is the first minute the curve reaches 50%. Greenwood’s formula estimates uncertainty, and the chart shows pointwise 95% log–log confidence intervals. The tests use the [Freireich 6-MP example from an NUS survival analysis chapter](https://cpb-us-w2.wpmucdn.com/blog.nus.edu.sg/dist/a/853/files/2010/12/ch2.pdf#page=2) and check published estimates and standard errors against the [CDC worked tables](https://stacks.cdc.gov/view/cdc/23208/cdc_23208_DS1.pdf#page=277).
 
-**For your taste** ranks unwatched movies mostly by genre preference, with quit risk as a second signal. The taste profile learns from how much of each movie you watched and gives more weight to **Liked it** and **Not for me** reactions. You can add or change reactions in Watch history. TMDB Discover uses your top genres as filters and also samples a broader pool.
+**For your taste** ranks unwatched movies mostly by genre preference, with quit risk as a second signal. The taste profile learns from how much of each movie you watched and gives more weight to **Liked it** and **Not for me** reactions. You can add or change reactions in Watch history. With the optional backend, TMDB Discover adds candidates from your top genres and a broader pool.
 
 **Lowest quit risk** ranks by estimated quit risk across each movie’s runtime. Each score blends genre and runtime curves, with smaller groups pulled toward the overall estimate. When a segment lacks follow-up, the overall curve supplies its estimate. For movies longer than the observed history, the app labels the estimate and carries the last observed survival value forward.
 

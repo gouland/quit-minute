@@ -1,7 +1,29 @@
 import type { Genre, Movie, Series } from '../types'
 
-const apiKey = import.meta.env.VITE_TMDB_API_KEY?.trim()
-export const hasTmdbKey = Boolean(apiKey)
+const buildKey = import.meta.env.VITE_TMDB_API_KEY?.trim()
+const sessionKey = 'quit-minute:tmdb-key'
+let browserKey = readBrowserKey()
+
+function readBrowserKey() {
+  try {
+    return sessionStorage.getItem(sessionKey) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function getTmdbConnection() {
+  if (browserKey) return 'browser'
+  return buildKey ? 'build' : null
+}
+
+export type TmdbConnection = ReturnType<typeof getTmdbConnection>
+
+export function saveBrowserKey(key: string) {
+  if (key) sessionStorage.setItem(sessionKey, key)
+  else sessionStorage.removeItem(sessionKey)
+  browserKey = key
+}
 type MovieResult = {
   id: number
   title: string
@@ -22,15 +44,19 @@ export function posterUrl(path: string | null) {
   return path ? `https://image.tmdb.org/t/p/w342${path}` : null
 }
 
-async function request<T>(path: string, params: Record<string, string>, signal: AbortSignal) {
-  if (!apiKey) throw new Error('Add a TMDB API key in .env to use live search.')
+async function request<T>(path: string, params: Record<string, string>, signal: AbortSignal, apiKey = browserKey || buildKey) {
+  if (!apiKey) throw new Error('Connect TMDB in Watch log to use live search.')
   const url = new URL(`https://api.themoviedb.org/3/${path}`)
   url.search = new URLSearchParams({ ...params, api_key: apiKey }).toString()
   const response = await fetch(url, { signal })
-  if (response.status === 401) throw new Error('TMDB rejected the API key. Check your .env settings.')
+  if (response.status === 401) throw new Error('TMDB rejected the key. Check that you’re using the API Key (v3 auth).')
   if (response.status === 429) throw new Error('TMDB needs a breather. Try again in a moment.')
   if (!response.ok) throw new Error('TMDB is unavailable right now. Try again in a moment.')
   return await response.json() as T
+}
+
+export async function verifyTmdbKey(key: string, signal: AbortSignal) {
+  await request('configuration', {}, signal, key)
 }
 
 export async function searchTitles(kind: 'movie' | 'tv', query: string, signal: AbortSignal): Promise<TitleResult[]> {

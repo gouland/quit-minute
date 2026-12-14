@@ -13,11 +13,11 @@ Predict when you’ll abandon a movie using survival analysis and your own watch
 3. Run `npm run dev`. Choose **Try demo data** to explore 40 fictional watches and sample recommendations without a key. Demo edits reset when you exit demo mode or reload.
 4. Run `npm test` for the Vitest suite and `npm run build` for the production site.
 
-The app runs in the browser and saves personal watch logs to localStorage. Vite bundles any `VITE_TMDB_API_KEY` provided during the build into the public JavaScript. Keep `.env` out of Git and leave the Pages build key unset for a demo without a published credential.
+The app runs in the browser and saves personal watch logs to localStorage. On the hosted site, open **Watch log → Connect TMDB** to use a v3 API key for that browser tab. Demo data works without a key. Keep `.env` out of Git and leave the Pages build key unset. Vite bundles any `VITE_TMDB_API_KEY` provided during the build into the public JavaScript.
 
 Log a movie quit in minutes or in hours and minutes. For a TV show, pick the season where you stopped. Both appear in Watch history. The quit curve and recommendations use movie entries.
 
-To deploy on GitHub Pages, select **GitHub Actions** under **Settings → Pages** and push to `main`. The workflow tests, builds, and deploys the site. You can supply `VITE_TMDB_API_KEY` as a repository Actions secret if you intend the built key to be public.
+To deploy on GitHub Pages, select **GitHub Actions** under **Settings → Pages** and push to `main`. The workflow tests, builds, and deploys the site.
 
 ## How the math works
 

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../app/Icon'
 import { Poster } from '../../app/Poster'
 import { demoCandidates, demoSeries } from '../../data/demo'
-import { getMovie, getSeries, hasTmdbKey, searchTitles, type TitleResult } from '../../lib/tmdb'
+import { getMovie, getSeries, searchTitles, type TitleResult, type TmdbConnection } from '../../lib/tmdb'
 import type { HistoryEntry, Movie, Reaction, Series } from '../../types'
 import { ReactionSelect } from './ReactionSelect'
+import { TmdbSetup } from './TmdbSetup'
 import { formatDuration, seasonLabel, WatchOutcomeForm } from './WatchOutcomeForm'
 
 type SearchResult = { kind: 'demo'; title: Movie | Series } | { kind: 'tmdb'; result: TitleResult }
@@ -18,9 +19,11 @@ function outcomeLabel(entry: HistoryEntry) {
   return entry.outcome.kind === 'quit' ? `Quit at ${formatDuration(entry.outcome.minute)}` : 'Finished'
 }
 
-export function LogScreen({ demo, logs, onSave, onReaction, onDemo }: {
+export function LogScreen({ demo, logs, connection, onConnectionChange, onSave, onReaction, onDemo }: {
   demo: boolean
   logs: HistoryEntry[]
+  connection: TmdbConnection
+  onConnectionChange: () => void
   onSave: (log: HistoryEntry) => void
   onReaction: (id: string, reaction: Reaction | undefined) => void
   onDemo: () => void
@@ -35,6 +38,7 @@ export function LogScreen({ demo, logs, onSave, onReaction, onDemo }: {
   const active = useRef<AbortController | null>(null)
   const isTv = kind === 'tv'
   const media = isTv ? 'TV shows' : 'movies'
+  const canSearch = demo || Boolean(connection)
 
   useEffect(() => () => active.current?.abort(), [])
 
@@ -117,6 +121,15 @@ export function LogScreen({ demo, logs, onSave, onReaction, onDemo }: {
     }
   }
 
+  function changeConnection() {
+    active.current?.abort()
+    setResults([])
+    setTitle(null)
+    setError('')
+    setStatus('')
+    onConnectionChange()
+  }
+
   return <div className="inner-view">
     <header className="view-heading"><h1>Watch log</h1><p>Tell the data where you walked out.</p></header>
     <section className="panel log-form" aria-labelledby="log-title">
@@ -127,16 +140,13 @@ export function LogScreen({ demo, logs, onSave, onReaction, onDemo }: {
         <button type="button" aria-pressed={!isTv} onClick={() => switchKind('movie')}>Movies</button>
         <button type="button" aria-pressed={isTv} onClick={() => switchKind('tv')}>TV shows</button>
       </div></div>
+      {!demo && connection !== 'build' && <TmdbSetup connection={connection} onChange={changeConnection} onDemo={onDemo} />}
       <form className="search-bar" role="search" onSubmit={search}>
         <label className="sr-only" htmlFor="movie-search">{isTv ? 'TV show' : 'Movie'} title</label>
         <div className="search-field"><Icon name="search" /><input id="movie-search" type="search" placeholder={isTv ? 'Search for a TV show…' : 'Search for a movie…'} required
-          value={query} onChange={(event) => setQuery(event.target.value)} disabled={!demo && !hasTmdbKey} /></div>
-        <button className="button primary" disabled={!demo && !hasTmdbKey}>Search</button>
+          value={query} onChange={(event) => setQuery(event.target.value)} disabled={!canSearch} /></div>
+        <button className="button primary" disabled={!canSearch}>Search</button>
       </form>
-      {!demo && !hasTmdbKey && <div className="setup-message">
-        <p>Add <code>VITE_TMDB_API_KEY</code> to your <code>.env</code> for live search.</p>
-        <button className="button secondary" type="button" onClick={onDemo}>Try demo data</button>
-      </div>}
       <p className="status" role="status">{status}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {results.length > 0 && <ul className="search-results">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { demoLogs } from '../data/demo'
 import { historyKey, readHistory, writeHistory } from '../lib/storage'
+import { getTmdbConnection, type TmdbConnection } from '../lib/tmdb'
 import { OverallChart, SegmentChart } from '../features/analysis/Charts'
 import { analyze, getVerdict } from '../features/analysis/model'
 import { LogScreen } from '../features/log/LogScreen'
@@ -30,6 +31,7 @@ function initialHistory() {
 export function App() {
   const [page, setPage] = useState(getPage)
   const [personal, setPersonal] = useState(initialHistory)
+  const [tmdbConnection, setTmdbConnection] = useState<TmdbConnection>(getTmdbConnection)
   const [demo, setDemo] = useState<HistoryEntry[] | null>(null)
   const [shareStatus, setShareStatus] = useState('')
   const main = useRef<HTMLElement>(null)
@@ -158,9 +160,10 @@ export function App() {
         <SegmentChart analysis={analysis} />
       </>}
       {page === 'log' && <LogScreen key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={history}
+        connection={tmdbConnection} onConnectionChange={() => setTmdbConnection(getTmdbConnection())}
         onSave={save} onReaction={reactToMovie} onDemo={startDemo} />}
       {page === 'picks' && <Recommendations key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={logs} analysis={analysis}
-        onLog={() => { location.hash = 'log' }} onDemo={startDemo} />}
+        tmdbConnected={Boolean(tmdbConnection)} onLog={() => { location.hash = 'log' }} onDemo={startDemo} />}
       <footer><p>Watch history stays in this browser.</p>
         <div className="credits">
           <a href="https://www.themoviedb.org" aria-label="The Movie Database"><img src={`${import.meta.env.BASE_URL}tmdb.svg`} alt="TMDB" width="64" /></a>

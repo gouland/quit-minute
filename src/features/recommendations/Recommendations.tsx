@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../app/Icon'
 import { Poster } from '../../app/Poster'
 import { demoCandidates } from '../../data/demo'
-import { discoverMovies, hasTmdbKey } from '../../lib/tmdb'
+import { discoverMovies } from '../../lib/tmdb'
 import type { Movie, WatchLog } from '../../types'
 import type { Analysis } from '../analysis/model'
 import { buildTasteProfile, rankMovies } from './taste'
 
-export function Recommendations({ demo, logs, analysis, onLog, onDemo }: {
+export function Recommendations({ demo, logs, analysis, tmdbConnected, onLog, onDemo }: {
   demo: boolean
   logs: WatchLog[]
   analysis: Analysis
+  tmdbConnected: boolean
   onLog: () => void
   onDemo: () => void
 }) {
@@ -22,7 +23,7 @@ export function Recommendations({ demo, logs, analysis, onLog, onDemo }: {
   const taste = useMemo(() => buildTasteProfile(logs), [logs])
 
   useEffect(() => {
-    if (demo || !hasTmdbKey || !logs.length) return
+    if (demo || !tmdbConnected || !logs.length) return
     const controller = new AbortController()
     const watched = new Set(logs.flatMap(({ movie }) => movie.tmdbId === null ? [] : [movie.tmdbId]))
     const favorites = mode === 'taste' ? taste.favorites.map(({ genre }) => genre.id) : []
@@ -37,7 +38,7 @@ export function Recommendations({ demo, logs, analysis, onLog, onDemo }: {
       setStatus('error')
     })
     return () => controller.abort()
-  }, [demo, logs, taste, mode, attempt])
+  }, [demo, logs, taste, mode, attempt, tmdbConnected])
 
   const candidates = demo
     ? demoCandidates.filter((movie) => !logs.some((log) => log.movie.title === movie.title))
@@ -69,8 +70,9 @@ export function Recommendations({ demo, logs, analysis, onLog, onDemo }: {
             <span>{watches} {watches === 1 ? 'watch' : 'watches'}</span></li>)}
         </ul> : <p className="empty-copy">No clear favorite genre yet.</p>}
       </section>
-      {!demo && !hasTmdbKey ? <section className="panel">
-        <h2>Connect TMDB</h2><p>Add <code>VITE_TMDB_API_KEY</code> to your <code>.env</code> to discover movies.</p>
+      {!demo && !tmdbConnected ? <section className="panel">
+        <h2>Connect TMDB</h2><p>Connect a TMDB key in Watch log to discover movies.</p>
+        <button className="text-button" onClick={onLog}>Open Watch log <Icon name="chevron" size={16} /></button>
       </section> : <section className="panel" aria-labelledby="picks-title">
         <div className="panel-head"><div><h2 id="picks-title">{mode === 'taste' ? 'Picked for your taste' : 'Your lowest-risk picks'}</h2>
           <p>{mode === 'taste' ? 'Ranked by the genres you tend to enjoy, with quit risk as a second signal.'

@@ -30,6 +30,10 @@ The included Node server hosts the app and keeps the TMDB key on your own server
 
 To keep using GitHub Pages as the frontend with your own backend, set `TMDB_ALLOWED_ORIGIN` on the Node server to your Pages origin, such as `https://YOUR-USERNAME.github.io`. In GitHub, set the Actions repository variable `VITE_TMDB_API_URL` to the HTTPS URL of your server’s `/api/tmdb` route and run the Pages workflow again. Only the endpoint URL goes into the public build.
 
+### Optional Vercel backend
+
+The Vercel configuration deploys the `/api/tmdb` Node function from this repository. Set `TMDB_API_KEY` as a sensitive Production environment variable on the Vercel project. Set `TMDB_ALLOWED_ORIGIN` to the GitHub Pages origin, for example `https://YOUR-USERNAME.github.io`. After deploying the backend, set the GitHub Actions repository variable `VITE_TMDB_API_URL` to the deployed `/api/tmdb` URL and run **Deploy quit-minute to Pages**. GitHub Pages continues to serve the frontend and watch history stays in the user’s browser.
+
 ## How the math works
 
 At each quit minute, Kaplan–Meier multiplies the previous chance of still watching by the fraction of the watches still in progress that make it through that minute. A finish is **right-censored** at the movie’s runtime. It counts as a watch that made it to the end and leaves the risk set there. When quits and finishes share a minute, the quits use the risk set just before those watches leave.

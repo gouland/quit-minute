@@ -1,9 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { GET } from '../api/tmdb'
 import { handleTmdb } from './tmdb'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 
 describe('TMDB proxy', () => {
+  it('loads the function credential and Pages origin from server environment variables', async () => {
+    vi.stubEnv('TMDB_API_KEY', 'server-key')
+    vi.stubEnv('TMDB_ALLOWED_ORIGIN', 'https://example.github.io')
+    const fetchMovie = vi.fn(async (_url: URL) => Response.json({ id: 12 }))
+    vi.stubGlobal('fetch', fetchMovie)
+    const response = await GET(new Request('https://api.example.com/api/tmdb?path=movie%2F12', {
+      headers: { origin: 'https://example.github.io' },
+    }))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://example.github.io')
+    expect(fetchMovie.mock.calls[0][0].searchParams.get('api_key')).toBe('server-key')
+  })
+
   it('uses the server credential and allows the configured site', async () => {
     const fetchMovie = vi.fn(async (_url: URL) => Response.json({ results: [{ title: 'Arrival' }] }))
     vi.stubGlobal('fetch', fetchMovie)

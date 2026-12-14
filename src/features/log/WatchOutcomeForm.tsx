@@ -17,7 +17,7 @@ export function formatDuration(minutes: number) {
 
 export function WatchOutcomeForm({ title, onSave }: {
   title: Movie | Series
-  onSave: (log: HistoryEntry) => void
+  onSave: (log: HistoryEntry) => Promise<void>
 }) {
   const [outcome, setOutcome] = useState<'quit' | 'finished'>('quit')
   const [hours, setHours] = useState('')
@@ -25,15 +25,18 @@ export function WatchOutcomeForm({ title, onSave }: {
   const [season, setSeason] = useState('')
   const [reaction, setReaction] = useState<Reaction>()
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const record = useRef<{ id: string; loggedAt: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const isSeries = 'seasons' in title
   const seasonCount = isSeries ? title.seasons.filter((number) => number > 0).length : 0
 
   useEffect(() => { heading.current?.focus() }, [])
 
-  function save(event: FormEvent) {
+  async function save(event: FormEvent) {
     event.preventDefault()
-    const base = { id: crypto.randomUUID(), loggedAt: new Date().toISOString() }
+    if (saving) return
+    const base = record.current ??= { id: crypto.randomUUID(), loggedAt: new Date().toISOString() }
     let log: HistoryEntry
 
     if (isSeries) {
@@ -53,10 +56,14 @@ export function WatchOutcomeForm({ title, onSave }: {
       log = { ...base, movie: title, reaction, outcome: outcome === 'quit' ? { kind: 'quit', minute: elapsed } : { kind: 'finished' } }
     }
 
+    setSaving(true)
+    setError('')
     try {
-      onSave(log)
-    } catch {
-      setError('Your browser could not save this watch. Check your browser storage and try again.')
+      await onSave(log)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save this watch. Try again.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -96,6 +103,6 @@ export function WatchOutcomeForm({ title, onSave }: {
       <ReactionSelect label="Did you like it?" reaction={reaction} onChange={setReaction} />
     </label>}
     {error && <p className="error" role="alert">{error}</p>}
-    <button className="button primary" type="submit"><Icon name="check" /> Save watch</button>
+    <button className="button primary" type="submit" disabled={saving}><Icon name="check" /> {saving ? 'Saving…' : 'Save watch'}</button>
   </form>
 }

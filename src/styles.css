@@ -46,6 +46,11 @@ nav svg { flex: none; }
 .secondary { background: #1e1a25; border-color: #40374b; color: #eee4fc; }
 .secondary:hover:not(:disabled) { background: #2c2239; border-color: #715b89; }
 .header-log { min-height: 36px; font-size: .78rem; }
+.header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.account-form { display: grid; gap: 11px; max-width: 28rem; margin-top: 14px; }
+.account-panel > .button { margin-top: 12px; }
+.account-import { display: grid; gap: 8px; margin-top: 14px; padding: 13px; border: 1px solid var(--line); border-radius: 8px; }
+.account-import p { color: var(--muted); font-size: .86rem; }
 .compact { min-height: 36px; font-size: .78rem; }
 .text-button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: var(--accent); background: none; border: 0; padding: 0; font-weight: 650; font-size: .85rem; text-decoration: none; }
 

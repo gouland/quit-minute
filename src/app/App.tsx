@@ -5,10 +5,13 @@ import { sameMovie } from '../lib/movies'
 import { hasLiveTmdb, removeLegacyTmdbKey } from '../lib/tmdb'
 import { OverallChart, SegmentChart } from '../features/analysis/Charts'
 import { analyze, getVerdict } from '../features/analysis/model'
+import { AccountScreen } from '../features/account/AccountScreen'
+import { useAccount } from '../features/account/useAccount'
 import { LogScreen } from '../features/log/LogScreen'
 import { Recommendations } from '../features/recommendations/Recommendations'
 import { downloadShareCard } from '../features/share/share'
 import type { HistoryEntry, Movie, Reaction, WatchLog } from '../types'
+import { supabase } from '../lib/supabase'
 import { Icon } from './Icon'
 
 const pages = [
@@ -18,6 +21,7 @@ const pages = [
 ] as const
 
 function getPage() {
+  if (supabase && location.hash === '#account') return 'account'
   return pages.find(({ key }) => location.hash === `#${key}`)?.key ?? 'curve'
 }
 
@@ -34,8 +38,10 @@ export function App() {
   const [personal, setPersonal] = useState(initialHistory)
   const [demo, setDemo] = useState<Library | null>(null)
   const [shareStatus, setShareStatus] = useState('')
+  const account = useAccount()
+  const waitingForLibrary = !demo && (!account.authReady || (account.session && !account.libraryReady))
   const main = useRef<HTMLElement>(null)
-  const { logs: history, watchlist } = demo ?? personal.library
+  const { logs: history, watchlist } = demo ?? (account.session ? account.library : personal.library)
   const logs = useMemo(() => history.filter((entry): entry is WatchLog => 'movie' in entry), [history])
   const analysis = useMemo(() => analyze(logs), [logs])
   const quitCount = logs.filter(({ outcome }) => outcome.kind === 'quit').length
@@ -68,37 +74,39 @@ export function App() {
     location.hash = 'curve'
   }
 
-  function updateLibrary(update: (library: Library) => Library) {
+  async function updateLibrary(update: (library: Library) => Library) {
     if (demo) {
       setDemo((current) => current ? update(current) : current)
       return
     }
+    if (!account.authReady) throw new Error('Checking your account. Try again in a moment.')
+    if (account.session) return account.updateLibrary(update)
     const updated = update(readLibrary())
     writeLibrary(updated)
     setPersonal({ library: updated, error: '' })
   }
 
   function save(log: HistoryEntry) {
-    updateLibrary(({ logs, watchlist }) => ({
+    return updateLibrary(({ logs, watchlist }) => ({
       logs: [log, ...logs],
       watchlist: 'movie' in log ? watchlist.filter((movie) => !sameMovie(movie, log.movie)) : watchlist,
     }))
   }
 
   function reactToMovie(id: string, reaction: Reaction | undefined) {
-    updateLibrary((library) => ({ ...library, logs: library.logs.map((entry) =>
+    return updateLibrary((library) => ({ ...library, logs: library.logs.map((entry) =>
       entry.id === id && 'movie' in entry ? { ...entry, reaction } : entry,
     ) }))
   }
 
   function addToWatchlist(movie: Movie) {
-    updateLibrary((library) => ({
+    return updateLibrary((library) => ({
       ...library, watchlist: [movie, ...library.watchlist.filter((saved) => !sameMovie(saved, movie))],
     }))
   }
 
   function removeFromWatchlist(movie: Movie) {
-    updateLibrary((library) => ({
+    return updateLibrary((library) => ({
       ...library, watchlist: library.watchlist.filter((saved) => !sameMovie(saved, movie)),
     }))
   }
@@ -123,7 +131,12 @@ export function App() {
             <Icon name={icon} size={17} />{title}
           </a>)}
         </nav>
-        <a href="#log" className="button primary header-log"><Icon name="plus" /> Log a movie</a>
+        <div className="header-actions">
+          {account.enabled && <a href="#account" className="button secondary header-log" aria-current={page === 'account' ? 'page' : undefined}>
+            {account.session ? 'Account' : 'Sign in'}
+          </a>}
+          <a href="#log" className="button primary header-log"><Icon name="plus" /> Log a movie</a>
+        </div>
       </div>
     </header>
     <main className="shell" id="main" tabIndex={-1} ref={main}>
@@ -131,8 +144,14 @@ export function App() {
         <span><Icon name="spark" size={16} /><strong>Demo mode</strong><span className="demo-description">Fictional watch history</span></span>
         <button className="text-button" type="button" onClick={() => { setDemo(null); setShareStatus('') }}>Exit demo</button>
       </div>}
-      {!demo && personal.error && <p className="error" role="alert">{personal.error}</p>}
-      {page === 'curve' && <>
+      {!demo && !account.session && personal.error && <p className="error" role="alert">{personal.error}</p>}
+      {!demo && account.session && page !== 'account' && account.syncStatus !== 'ready' && <p className="status" role="status">
+        {account.syncStatus === 'loading' ? 'Loading your synced library…' : 'Couldn’t refresh your synced library. We’ll retry while this page is open.'}
+      </p>}
+      {waitingForLibrary && page !== 'account' && <p className="status" role="status">
+        {account.syncStatus === 'error' ? 'Your synced library will appear when it can be reached.' : 'Opening your library…'}
+      </p>}
+      {!waitingForLibrary && page === 'curve' && <>
         <section className="hero" aria-labelledby="dashboard-title">
           <div className="hero-copy">
             <h1 id="dashboard-title">Your attention span<br className="hero-break" /> has a <em>half-life.</em></h1>
@@ -176,10 +195,13 @@ export function App() {
         </div>
         <SegmentChart analysis={analysis} />
       </>}
-      {page === 'log' && <LogScreen key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={history} watchlist={watchlist}
+      {!waitingForLibrary && page === 'log' && <LogScreen key={demo ? 'demo' : account.session?.user.id ?? 'personal'} demo={Boolean(demo)} logs={history} watchlist={watchlist}
         onSave={save} onReaction={reactToMovie} onAddToWatchlist={addToWatchlist} onRemoveFromWatchlist={removeFromWatchlist} />}
-      {page === 'picks' && <Recommendations key={demo ? 'demo' : 'personal'} demo={Boolean(demo)} logs={logs} watchlist={watchlist} analysis={analysis}
+      {!waitingForLibrary && page === 'picks' && <Recommendations key={demo ? 'demo' : account.session?.user.id ?? 'personal'} demo={Boolean(demo)} logs={logs} watchlist={watchlist} analysis={analysis}
         onLog={() => { location.hash = 'log' }} onDemo={startDemo} />}
+      {page === 'account' && <AccountScreen session={account.session} authReady={account.authReady}
+        localCount={personal.library.logs.length + personal.library.watchlist.length} syncStatus={account.syncStatus}
+        onImport={() => account.importLibrary(readLibrary())} />}
       <footer><p>Watch history stays in this browser.</p>
         {hasLiveTmdb && <div className="credits">
           <a href="https://www.themoviedb.org" aria-label="The Movie Database"><img src={`${import.meta.env.BASE_URL}tmdb.svg`} alt="TMDB" width="64" /></a>

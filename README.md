@@ -30,6 +30,13 @@ The included Node server hosts the app and keeps the TMDB key on your own server
 
 To keep using GitHub Pages as the frontend with your own backend, set `TMDB_ALLOWED_ORIGIN` on the Node server to your Pages origin, such as `https://YOUR-USERNAME.github.io`. In GitHub, set the Actions repository variable `VITE_TMDB_API_URL` to the HTTPS URL of your server’s `/api/tmdb` route and run the Pages workflow again. Only the endpoint URL goes into the public build.
 
+## Optional accounts and device sync
+
+1. Create a Supabase project and run [the library migration](supabase/migrations/001_library_sync.sql) in its SQL Editor. Signed-in users can read and write their own library entries through row-level security.
+2. In **Authentication → URL Configuration**, set **Site URL** to your exact GitHub Pages URL, with the trailing slash. Add the same address to **Redirect URLs**, plus `http://localhost:5173/` for local testing. Enable email sign-in. For sign-ups beyond your project team, [configure custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
+3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as GitHub Actions repository variables and run **Deploy quit-minute to Pages**. For local development, put those same values in `.env`. Use the `sb_publishable_` key from the Supabase project. A secret or service-role key belongs only on a trusted server.
+4. Choose **Sign in** and open the email link in the browser that requested it. From **Account**, choose **Import from this browser** to add existing device data to your account. Sign in with the same email on other devices to open the synced library. The import preserves existing account entries and can be run again when another browser has saved items to add.
+
 ### Optional Vercel backend
 
 The Vercel configuration deploys the `/api/tmdb` Node function from this repository. Set `TMDB_API_KEY` as a sensitive Production environment variable on the Vercel project. Set `TMDB_ALLOWED_ORIGIN` to the GitHub Pages origin, for example `https://YOUR-USERNAME.github.io`. After deploying the backend, set the GitHub Actions repository variable `VITE_TMDB_API_URL` to the deployed `/api/tmdb` URL and run **Deploy quit-minute to Pages**. GitHub Pages continues to serve the frontend and watch history stays in the user’s browser.

@@ -23,10 +23,10 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
   demo: boolean
   logs: HistoryEntry[]
   watchlist: Movie[]
-  onSave: (log: HistoryEntry) => void
-  onReaction: (id: string, reaction: Reaction | undefined) => void
-  onAddToWatchlist: (movie: Movie) => void
-  onRemoveFromWatchlist: (movie: Movie) => void
+  onSave: (log: HistoryEntry) => Promise<void>
+  onReaction: (id: string, reaction: Reaction | undefined) => Promise<void>
+  onAddToWatchlist: (movie: Movie) => Promise<void>
+  onRemoveFromWatchlist: (movie: Movie) => Promise<void>
 }) {
   const [kind, setKind] = useState<'movie' | 'tv'>('movie')
   const [query, setQuery] = useState('')
@@ -36,6 +36,7 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
   const [error, setError] = useState('')
   const [historyError, setHistoryError] = useState('')
   const [watchlistError, setWatchlistError] = useState('')
+  const [adding, setAdding] = useState(false)
   const active = useRef<AbortController | null>(null)
   const isTv = kind === 'tv'
   const media = isTv ? 'TV shows' : 'movies'
@@ -103,8 +104,8 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
     }
   }
 
-  function save(log: HistoryEntry) {
-    onSave(log)
+  async function save(log: HistoryEntry) {
+    await onSave(log)
     const saved = 'series' in log ? log.series : log.movie
     setStatus(`Saved ${saved.title}.`)
     setError('')
@@ -112,12 +113,12 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
     setTitle(null)
   }
 
-  function saveReaction(id: string, reaction: Reaction | undefined) {
+  async function saveReaction(id: string, reaction: Reaction | undefined) {
     try {
-      onReaction(id, reaction)
+      await onReaction(id, reaction)
       setHistoryError('')
-    } catch {
-      setHistoryError('Your browser could not save the reaction. Check your browser storage and try again.')
+    } catch (reason) {
+      setHistoryError(reason instanceof Error ? reason.message : 'Could not save the reaction. Try again.')
     }
   }
 
@@ -130,15 +131,26 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
     setTitle(item)
   }
 
-  function addMovie(movie: Movie) {
-    onAddToWatchlist(movie)
+  async function addMovie(movie: Movie) {
+    await onAddToWatchlist(movie)
     setTitle(null)
     setStatus(`Added ${movie.title} to your watchlist.`)
   }
 
-  function removeMovie(movie: Movie) {
+  async function addSelectedMovie(movie: Movie) {
+    setAdding(true)
     try {
-      onRemoveFromWatchlist(movie)
+      await addMovie(movie)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save this movie to the watchlist.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  async function removeMovie(movie: Movie) {
+    try {
+      await onRemoveFromWatchlist(movie)
       setWatchlistError('')
     } catch {
       setWatchlistError('Your browser could not update your watchlist.')
@@ -178,9 +190,8 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
       {title ? <>
         <WatchOutcomeForm key={`${kind}:${title.tmdbId ?? title.title}`} title={title} onSave={save} />
         <div className="actions">
-          {'runtimeMinutes' in title && <button className="button secondary" type="button" onClick={() => {
-            try { addMovie(title) } catch { setError('Your browser could not save this movie to the watchlist.') }
-          }}>Add to watchlist</button>}
+          {'runtimeMinutes' in title && <button className="button secondary" type="button" disabled={adding}
+            onClick={() => void addSelectedMovie(title)}>{adding ? 'Saving…' : 'Add to watchlist'}</button>}
           <button className="text-button" type="button" onClick={() => setTitle(null)}>Choose another title</button>
         </div>
       </> : <ManualTitleForm key={kind} isTv={isTv} onChoose={chooseTitle} onAddToWatchlist={addMovie} />}
@@ -194,7 +205,7 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
             <small>{[...movie.genres.map(({ name }) => name), formatDuration(movie.runtimeMinutes)].join(' · ')}</small></div>
           <div className="history-actions">
             <button className="button secondary compact" type="button" onClick={() => chooseTitle(movie)}>Log watch</button>
-            <button className="text-button" type="button" aria-label={`Remove ${movie.title} from watchlist`} onClick={() => removeMovie(movie)}>Remove</button>
+            <button className="text-button" type="button" aria-label={`Remove ${movie.title} from watchlist`} onClick={() => void removeMovie(movie)}>Remove</button>
           </div>
         </li>)}
       </ul> : <p className="empty-copy">Add a movie to see it here and in your recommendations.</p>}
@@ -212,7 +223,7 @@ export function LogScreen({ demo, logs, watchlist, onSave, onReaction, onAddToWa
             <div className="history-actions">
               <span className={`outcome-tag ${entry.outcome.kind}`}>{outcomeLabel(entry)}</span>
               {'movie' in entry && <ReactionSelect label={`Reaction to ${item.title}`} reaction={entry.reaction}
-                onChange={(value) => saveReaction(entry.id, value)} />}
+                onChange={(value) => void saveReaction(entry.id, value)} />}
             </div>
           </li>
         })}

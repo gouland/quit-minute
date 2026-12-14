@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Icon } from '../../app/Icon'
+import { Poster } from '../../app/Poster'
+import { demoCandidates, demoSeries } from '../../data/demo'
+import { getMovie, getSeries, hasTmdbKey, searchTitles, type TitleResult } from '../../lib/tmdb'
+import type { HistoryEntry, Movie, Reaction, Series } from '../../types'
+import { ReactionSelect } from './ReactionSelect'
+import { formatDuration, seasonLabel, WatchOutcomeForm } from './WatchOutcomeForm'
+
+type SearchResult = { kind: 'demo'; title: Movie | Series } | { kind: 'tmdb'; result: TitleResult }
+
+function outcomeLabel(entry: HistoryEntry) {
+  if ('series' in entry) {
+    if (entry.outcome.kind === 'finished') return 'Finished'
+    const season = entry.outcome.season
+    return season === 0 ? 'Quit during specials' : `Quit in ${seasonLabel(season)}`
+  }
+  return entry.outcome.kind === 'quit' ? `Quit at ${formatDuration(entry.outcome.minute)}` : 'Finished'
+}
+
+export function LogScreen({ demo, logs, onSave, onReaction, onDemo }: {
+  demo: boolean
+  logs: HistoryEntry[]
+  onSave: (log: HistoryEntry) => void
+  onReaction: (id: string, reaction: Reaction | undefined) => void
+  onDemo: () => void
+}) {
+  const [kind, setKind] = useState<'movie' | 'tv'>('movie')
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<SearchResult[]>([])
+  const [title, setTitle] = useState<Movie | Series | null>(null)
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+  const [historyError, setHistoryError] = useState('')
+  const active = useRef<AbortController | null>(null)
+  const isTv = kind === 'tv'
+  const media = isTv ? 'TV shows' : 'movies'
+
+  useEffect(() => () => active.current?.abort(), [])
+
+  function switchKind(next: typeof kind) {
+    if (next === kind) return
+    active.current?.abort()
+    setKind(next)
+    setResults([])
+    setTitle(null)
+    setError('')
+    setStatus('')
+  }
+
+  async function search(event: FormEvent) {
+    event.preventDefault()
+    const term = query.trim()
+    if (!term) return
+    active.current?.abort()
+    const controller = new AbortController()
+    active.current = controller
+    setTitle(null)
+    setResults([])
+    setError('')
+    setStatus(`Searching ${media}…`)
+    try {
+      const matches: SearchResult[] = demo
+        ? (isTv ? demoSeries : demoCandidates).filter((candidate) => candidate.title.toLowerCase().includes(term.toLowerCase()))
+          .map((candidate) => ({ kind: 'demo', title: candidate }))
+        : (await searchTitles(kind, term, controller.signal)).map((result) => ({ kind: 'tmdb', result }))
+      if (controller.signal.aborted) return
+      setResults(matches)
+      setStatus(matches.length ? `${matches.length} ${matches.length === 1 ? (isTv ? 'TV show' : 'movie') : media} found.` : `No ${media} found. Try another title.`)
+    } catch (reason) {
+      if (controller.signal.aborted) return
+      setStatus('')
+      setError(reason instanceof Error ? reason.message : 'Search failed. Try again.')
+    }
+  }
+
+  async function select(match: SearchResult) {
+    active.current?.abort()
+    const controller = new AbortController()
+    active.current = controller
+    setStatus('Loading details…')
+    setError('')
+    setTitle(null)
+    try {
+      const fetchDetails = isTv ? getSeries : getMovie
+      const selected = match.kind === 'demo' ? match.title : await fetchDetails(match.result.id, controller.signal)
+      if (controller.signal.aborted) return
+      setStatus('')
+      if (!selected) {
+        setError('TMDB has no runtime for this movie. Choose another result.')
+        return
+      }
+      setTitle(selected)
+      setResults([])
+    } catch (reason) {
+      if (controller.signal.aborted) return
+      setStatus('')
+      setError(reason instanceof Error ? reason.message : 'Could not load details.')
+    }
+  }
+
+  function save(log: HistoryEntry) {
+    onSave(log)
+    const saved = 'series' in log ? log.series : log.movie
+    setStatus(`Saved ${saved.title}.`)
+    setError('')
+    setQuery('')
+    setTitle(null)
+  }
+
+  function saveReaction(id: string, reaction: Reaction | undefined) {
+    try {
+      onReaction(id, reaction)
+      setHistoryError('')
+    } catch {
+      setHistoryError('Your browser could not save the reaction. Check your browser storage and try again.')
+    }
+  }
+
+  return <div className="inner-view">
+    <header className="view-heading"><h1>Watch log</h1><p>Tell the data where you walked out.</p></header>
+    <section className="panel log-form" aria-labelledby="log-title">
+      <div className="panel-head"><div><h2 id="log-title">Log a {isTv ? 'TV show' : 'movie'}</h2>
+        <p>{demo ? `Try the demo title “${isTv ? 'Station' : 'Mars'}”.` : 'Find a title and record where you stopped watching.'}</p>
+      </div>
+      <div className="toggle" role="group" aria-label="Type of watch">
+        <button type="button" aria-pressed={!isTv} onClick={() => switchKind('movie')}>Movies</button>
+        <button type="button" aria-pressed={isTv} onClick={() => switchKind('tv')}>TV shows</button>
+      </div></div>
+      <form className="search-bar" role="search" onSubmit={search}>
+        <label className="sr-only" htmlFor="movie-search">{isTv ? 'TV show' : 'Movie'} title</label>
+        <div className="search-field"><Icon name="search" /><input id="movie-search" type="search" placeholder={isTv ? 'Search for a TV show…' : 'Search for a movie…'} required
+          value={query} onChange={(event) => setQuery(event.target.value)} disabled={!demo && !hasTmdbKey} /></div>
+        <button className="button primary" disabled={!demo && !hasTmdbKey}>Search</button>
+      </form>
+      {!demo && !hasTmdbKey && <div className="setup-message">
+        <p>Add <code>VITE_TMDB_API_KEY</code> to your <code>.env</code> for live search.</p>
+        <button className="button secondary" type="button" onClick={onDemo}>Try demo data</button>
+      </div>}
+      <p className="status" role="status">{status}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {results.length > 0 && <ul className="search-results">
+        {results.map((match) => {
+          const item = match.kind === 'demo' ? match.title : match.result
+          return <li key={match.kind === 'demo' ? item.title : match.result.id}>
+            <button type="button" onClick={() => void select(match)}>
+              <Poster path={item.posterPath} /><span><strong>{item.title}</strong>
+                {match.kind === 'tmdb' && match.result.year && <small>{match.result.year}</small>}
+              </span><Icon name="chevron" />
+            </button>
+          </li>
+        })}
+      </ul>}
+      {title && <WatchOutcomeForm title={title} onSave={save} />}
+    </section>
+    <section className="panel" aria-labelledby="history-title">
+      <div className="panel-head"><div><h2 id="history-title">Watch history</h2><p>{logs.length} {logs.length === 1 ? 'watch' : 'watches'} logged</p></div></div>
+      {historyError && <p className="error" role="alert">{historyError}</p>}
+      {logs.length ? <ul className="history">
+        {logs.map((entry) => {
+          const item = 'series' in entry ? entry.series : entry.movie
+          return <li key={entry.id}>
+            <Poster path={item.posterPath} /><div className="history-title"><strong>{item.title}</strong>
+              <small>{[...item.genres.map(({ name }) => name), 'runtimeMinutes' in item ? formatDuration(item.runtimeMinutes) : 'TV show'].join(' · ')}</small>
+            </div>
+            <div className="history-actions">
+              <span className={`outcome-tag ${entry.outcome.kind}`}>{outcomeLabel(entry)}</span>
+              {'movie' in entry && <ReactionSelect label={`Reaction to ${item.title}`} reaction={entry.reaction}
+                onChange={(value) => saveReaction(entry.id, value)} />}
+            </div>
+          </li>
+        })}
+      </ul> : <p className="empty-copy">The watch history is empty. The popcorn is getting cold.</p>}
+    </section>
+  </div>
+}

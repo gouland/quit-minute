@@ -1,29 +1,45 @@
 import type { Genre, Movie, Series } from '../types'
 
 const buildKey = import.meta.env.VITE_TMDB_API_KEY?.trim()
-const sessionKey = 'quit-minute:tmdb-key'
-let browserKey = readBrowserKey()
+export const tmdbKeyStorage = 'quit-minute:tmdb-key'
 
-function readBrowserKey() {
+function readBrowserKey(storage: 'localStorage' | 'sessionStorage') {
   try {
-    return sessionStorage.getItem(sessionKey) ?? ''
+    return window[storage].getItem(tmdbKeyStorage) ?? ''
   } catch {
     return ''
   }
 }
 
 export function getTmdbConnection() {
-  if (browserKey) return 'browser'
+  if (readBrowserKey('sessionStorage')) return 'session'
+  if (readBrowserKey('localStorage')) return 'remembered'
   return buildKey ? 'build' : null
 }
 
 export type TmdbConnection = ReturnType<typeof getTmdbConnection>
 
-export function saveBrowserKey(key: string) {
-  if (key) sessionStorage.setItem(sessionKey, key)
-  else sessionStorage.removeItem(sessionKey)
-  browserKey = key
+export function saveBrowserKey(key: string, remember: boolean) {
+  if (remember) {
+    localStorage.setItem(tmdbKeyStorage, key)
+    if (readBrowserKey('sessionStorage')) sessionStorage.removeItem(tmdbKeyStorage)
+  } else {
+    sessionStorage.setItem(tmdbKeyStorage, key)
+  }
 }
+
+export function rememberBrowserKey() {
+  const key = readBrowserKey('sessionStorage')
+  if (!key) throw new Error('This tab has no TMDB connection to remember.')
+  saveBrowserKey(key, true)
+}
+
+export function clearBrowserKey() {
+  for (const storage of ['localStorage', 'sessionStorage'] as const) {
+    if (readBrowserKey(storage)) window[storage].removeItem(tmdbKeyStorage)
+  }
+}
+
 type MovieResult = {
   id: number
   title: string
@@ -44,7 +60,8 @@ export function posterUrl(path: string | null) {
   return path ? `https://image.tmdb.org/t/p/w342${path}` : null
 }
 
-async function request<T>(path: string, params: Record<string, string>, signal: AbortSignal, apiKey = browserKey || buildKey) {
+async function request<T>(path: string, params: Record<string, string>, signal: AbortSignal,
+  apiKey = readBrowserKey('sessionStorage') || readBrowserKey('localStorage') || buildKey) {
   if (!apiKey) throw new Error('Connect TMDB in Watch log to use live search.')
   const url = new URL(`https://api.themoviedb.org/3/${path}`)
   url.search = new URLSearchParams({ ...params, api_key: apiKey }).toString()

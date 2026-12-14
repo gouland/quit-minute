@@ -124,6 +124,9 @@ input::placeholder { color: #a59bad; }
 .tmdb-setup a { color: var(--accent); }
 .tmdb-key-field { display: grid; gap: 4px; margin-top: 12px; width: min(100%, 320px); }
 .tmdb-key-field input { min-height: 39px; min-width: 0; padding: 7px 9px; border: 1px solid #51445c; border-radius: 7px; background: #111014; color: #f4eaf9; }
+.tmdb-remember { display: flex; align-items: flex-start; gap: 7px; width: fit-content; margin-top: 11px; color: #e8dff0; }
+.tmdb-remember input { accent-color: var(--accent); }
+.tmdb-remember small { display: block; color: var(--muted); }
 .tmdb-setup .actions { margin-top: 10px; }
 .tmdb-setup .button { margin-top: 0; }
 .tmdb-connected { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { demoLogs } from '../data/demo'
 import { historyKey, readHistory, writeHistory } from '../lib/storage'
-import { getTmdbConnection, type TmdbConnection } from '../lib/tmdb'
+import { getTmdbConnection, tmdbKeyStorage, type TmdbConnection } from '../lib/tmdb'
 import { OverallChart, SegmentChart } from '../features/analysis/Charts'
 import { analyze, getVerdict } from '../features/analysis/model'
 import { LogScreen } from '../features/log/LogScreen'
@@ -51,6 +51,7 @@ export function App() {
     }
     function onStorage(event: StorageEvent) {
       if (event.key === historyKey || event.key === null) setPersonal(initialHistory())
+      if (event.key === tmdbKeyStorage || event.key === null) setTmdbConnection(getTmdbConnection())
     }
     window.addEventListener('hashchange', onHash)
     window.addEventListener('storage', onStorage)

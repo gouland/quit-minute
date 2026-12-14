@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { handleTmdb } from './tmdb.ts'
+import { handleTmdb } from '../api/tmdb.ts'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const index = new URL('../dist/index.html', import.meta.url)

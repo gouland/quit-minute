@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GET } from '../api/tmdb'
-import { handleTmdb } from './tmdb'
+import tmdbFunction, { handleTmdb } from '../api/tmdb'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -13,7 +12,7 @@ describe('TMDB proxy', () => {
     vi.stubEnv('TMDB_ALLOWED_ORIGIN', 'https://example.github.io')
     const fetchMovie = vi.fn(async (_url: URL) => Response.json({ id: 12 }))
     vi.stubGlobal('fetch', fetchMovie)
-    const response = await GET(new Request('https://api.example.com/api/tmdb?path=movie%2F12', {
+    const response = await tmdbFunction.fetch(new Request('https://api.example.com/api/tmdb?path=movie%2F12', {
       headers: { origin: 'https://example.github.io' },
     }))
     expect(response.status).toBe(200)

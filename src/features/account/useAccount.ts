@@ -9,6 +9,7 @@ const emptyLibrary: Library = { logs: [], watchlist: [] }
 export function useAccount() {
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(!supabase)
+  const [recoveringPassword, setRecoveringPassword] = useState(false)
   const userId = session?.user.id
   const activeUser = useRef(userId)
   activeUser.current = userId
@@ -33,9 +34,11 @@ export function useAccount() {
 
   useEffect(() => {
     if (!supabase) return
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
       setAuthReady(true)
+      if (event === 'PASSWORD_RECOVERY' && next) setRecoveringPassword(true)
+      if (event === 'SIGNED_OUT') setRecoveringPassword(false)
     })
     return () => data.subscription.unsubscribe()
   }, [])
@@ -124,6 +127,8 @@ export function useAccount() {
     enabled: Boolean(supabase),
     authReady,
     session,
+    recoveringPassword,
+    finishPasswordRecovery: () => setRecoveringPassword(false),
     library: snapshot && snapshot.userId === userId ? snapshot.library : emptyLibrary,
     libraryReady: Boolean(snapshot && snapshot.userId === userId),
     syncStatus: sync?.userId === userId ? (sync?.status ?? 'loading') : 'loading',

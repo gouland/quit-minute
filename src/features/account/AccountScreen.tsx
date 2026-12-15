@@ -1,37 +1,23 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase'
+import { PasswordForm } from './PasswordForm'
+import { SignInForm } from './SignInForm'
 
-export function AccountScreen({ session, authReady, localCount, syncStatus, onImport }: {
+export function AccountScreen({ session, authReady, linkProblem, recoveringPassword, onFinishRecovery, localCount, syncStatus, onImport }: {
   session: Session | null
   authReady: boolean
+  linkProblem: boolean
+  recoveringPassword: boolean
+  onFinishRecovery: () => void
   localCount: number
   syncStatus: 'loading' | 'ready' | 'error'
   onImport: () => Promise<number>
 }) {
-  const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
+  const [editingPassword, setEditingPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-
-  async function signIn(event: FormEvent) {
-    event.preventDefault()
-    if (!supabase) return
-    setBusy(true)
-    setMessage('')
-    setError('')
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(), options: { emailRedirectTo: new URL('./', window.location.href).href },
-      })
-      if (error) throw error
-      setMessage('Check your inbox for a sign-in link. Open it in this browser to finish signing in.')
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not send the sign-in link. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function importDevice() {
     setBusy(true)
@@ -55,7 +41,6 @@ export function AccountScreen({ session, authReady, localCount, syncStatus, onIm
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) throw error
-      setMessage('Signed out on this browser.')
     } catch {
       setError('Could not sign out. Try again.')
     } finally {
@@ -63,10 +48,25 @@ export function AccountScreen({ session, authReady, localCount, syncStatus, onIm
     }
   }
 
+  function closePassword() {
+    setEditingPassword(false)
+    onFinishRecovery()
+  }
+
+  if (!authReady) return <div className="inner-view"><p className="status" role="status">Checking your sign-in…</p></div>
+  if (!session) return <SignInForm linkProblem={linkProblem} />
+
+  const showPassword = recoveringPassword || editingPassword
   return <div className="inner-view">
-    <header className="view-heading"><h1>Account</h1><p>Keep your watch history and watchlist across devices.</p></header>
-    <section className="panel account-panel" aria-label="Account and sync">
-      {!authReady ? <p role="status">Checking your sign-in…</p> : session ? <>
+    <header className="view-heading">
+      <h1>{showPassword ? 'Set a new password' : 'Account'}</h1>
+      <p>{showPassword ? 'Use this password when you sign in.' : 'Keep your watch history and watchlist across devices.'}</p>
+    </header>
+    <section className="panel account-panel" aria-label={showPassword ? 'Set a new password' : 'Account and sync'}>
+      {showPassword ? <PasswordForm onCancel={closePassword} onComplete={() => {
+        closePassword()
+        setMessage('Your password was saved.')
+      }} /> : <>
         <h2>{session.user.email ?? 'Signed in'}</h2>
         <p role="status">{syncStatus === 'ready' ? 'Your library is synced.' : syncStatus === 'loading'
           ? 'Loading your synced library…' : 'Couldn’t refresh your library. We’ll retry while this page is open.'}</p>
@@ -75,15 +75,14 @@ export function AccountScreen({ session, authReady, localCount, syncStatus, onIm
           <p>{localCount} {localCount === 1 ? 'item is' : 'items are'} saved here. Import them to add to your account.</p>
           <button className="button primary" disabled={busy || syncStatus === 'loading'} onClick={() => void importDevice()}>Import from this browser</button>
         </div>}
-        <button className="button secondary" disabled={busy} onClick={() => void signOut()}>Sign out here</button>
-      </> : <>
-        <h2>Sign in with email</h2>
-        <p>Use the same email on your other devices to open your synced library.</p>
-        <form className="account-form" onSubmit={signIn}>
-          <label className="manual-field">Email address<input type="email" autoComplete="email" required
-            value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-          <button className="button primary" disabled={busy}>{busy ? 'Sending…' : 'Send sign-in link'}</button>
-        </form>
+        <div className="actions">
+          <button className="button secondary" disabled={busy} onClick={() => {
+            setMessage('')
+            setError('')
+            setEditingPassword(true)
+          }}>Set or change password</button>
+          <button className="text-button" disabled={busy} onClick={() => void signOut()}>Sign out here</button>
+        </div>
       </>}
       <p className="status" role="status">{message}</p>
       {error && <p className="error" role="alert">{error}</p>}

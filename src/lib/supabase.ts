@@ -7,7 +7,7 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
 const hostedProject = new RegExp('^https://[a-z0-9-]+[.]supabase[.]co/?$', 'i')
 
 export const supabase = url && key?.startsWith('sb_publishable_') && hostedProject.test(url)
-  ? createClient(url, key, { auth: { flowType: 'pkce' } })
+  ? createClient(url, key, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true } })
   : null
 
 const pageSize = 250

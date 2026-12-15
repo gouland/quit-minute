@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     build: {
       rollupOptions: {
-        output: { manualChunks: { charts: ['recharts'] } },
+        output: { manualChunks: { charts: ['recharts'], auth: ['@supabase/supabase-js'] } },
       },
     },
   }

@@ -35,7 +35,8 @@ To keep using GitHub Pages as the frontend with your own backend, set `TMDB_ALLO
 1. Create a Supabase project and run [the library migration](supabase/migrations/001_library_sync.sql) in its SQL Editor. Signed-in users can read and write their own library entries through row-level security.
 2. In **Authentication → URL Configuration**, set **Site URL** to your exact GitHub Pages URL, with the trailing slash. Add the same address to **Redirect URLs**, plus `http://localhost:5173/` for local testing. Enable email sign-in. For sign-ups beyond your project team, [configure custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as GitHub Actions repository variables and run **Deploy quit-minute to Pages**. For local development, put those same values in `.env`. Use the `sb_publishable_` key from the Supabase project. A secret or service-role key belongs only on a trusted server.
-4. Choose **Sign in** and open the email link in the browser that requested it. From **Account**, choose **Import from this browser** to add existing device data to your account. Sign in with the same email on other devices to open the synced library. The import preserves existing account entries and can be run again when another browser has saved items to add.
+4. Choose **Sign up** to create an account with an email address and password. Open the confirmation link in the same browser, then use **Sign in** on each new device. The app keeps the session in that browser. If you previously used email links to sign in, choose **Forgot password?** for the same email or **Set or change password** from your existing account session.
+5. From **Account**, choose **Import from this browser** to add existing device data to your account. The import preserves existing account entries and can be run again when another browser has saved items to add.
 
 ### Optional Vercel backend
 

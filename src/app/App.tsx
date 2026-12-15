@@ -6,6 +6,7 @@ import { hasLiveTmdb, removeLegacyTmdbKey } from '../lib/tmdb'
 import { OverallChart, SegmentChart } from '../features/analysis/Charts'
 import { analyze, getVerdict } from '../features/analysis/model'
 import { AccountScreen } from '../features/account/AccountScreen'
+import { isAuthReturn, openAccountAfterAuth } from '../features/account/auth'
 import { useAccount } from '../features/account/useAccount'
 import { LogScreen } from '../features/log/LogScreen'
 import { Recommendations } from '../features/recommendations/Recommendations'
@@ -39,6 +40,8 @@ export function App() {
   const [demo, setDemo] = useState<Library | null>(null)
   const [shareStatus, setShareStatus] = useState('')
   const account = useAccount()
+  const handledAuthReturn = useRef(false)
+  const [authLinkProblem, setAuthLinkProblem] = useState(false)
   const waitingForLibrary = !demo && (!account.authReady || (account.session && !account.libraryReady))
   const main = useRef<HTMLElement>(null)
   const { logs: history, watchlist } = demo ?? (account.session ? account.library : personal.library)
@@ -48,6 +51,16 @@ export function App() {
   const verdict = getVerdict(analysis, quitCount)
 
   useEffect(removeLegacyTmdbKey, [])
+
+  useEffect(() => {
+    if (!account.enabled || !account.authReady) return
+    if ((isAuthReturn && !handledAuthReturn.current) || account.recoveringPassword) {
+      if (!handledAuthReturn.current && !account.session) setAuthLinkProblem(true)
+      handledAuthReturn.current = true
+      openAccountAfterAuth()
+      setPage('account')
+    }
+  }, [account.enabled, account.authReady, account.session, account.recoveringPassword])
 
   useEffect(() => {
     function onHash() {
@@ -200,9 +213,10 @@ export function App() {
       {!waitingForLibrary && page === 'picks' && <Recommendations key={demo ? 'demo' : account.session?.user.id ?? 'personal'} demo={Boolean(demo)} logs={logs} watchlist={watchlist} analysis={analysis}
         onLog={() => { location.hash = 'log' }} onDemo={startDemo} />}
       {page === 'account' && <AccountScreen session={account.session} authReady={account.authReady}
+        linkProblem={authLinkProblem} recoveringPassword={account.recoveringPassword} onFinishRecovery={account.finishPasswordRecovery}
         localCount={personal.library.logs.length + personal.library.watchlist.length} syncStatus={account.syncStatus}
         onImport={() => account.importLibrary(readLibrary())} />}
-      <footer><p>Watch history stays in this browser.</p>
+      <footer><p>{account.session && !demo ? 'Watch history syncs to your account.' : 'Watch history stays in this browser.'}</p>
         {hasLiveTmdb && <div className="credits">
           <a href="https://www.themoviedb.org" aria-label="The Movie Database"><img src={`${import.meta.env.BASE_URL}tmdb.svg`} alt="TMDB" width="64" /></a>
           <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>

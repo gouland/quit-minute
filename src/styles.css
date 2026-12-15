@@ -51,6 +51,17 @@ nav svg { flex: none; }
 .account-panel > .button { margin-top: 12px; }
 .account-import { display: grid; gap: 8px; margin-top: 14px; padding: 13px; border: 1px solid var(--line); border-radius: 8px; }
 .account-import p { color: var(--muted); font-size: .86rem; }
+.auth-view { width: 100%; max-width: 31rem; margin: clamp(16px, 5vw, 48px) auto; }
+.auth-heading { margin-bottom: 0; }
+.auth-panel { padding: clamp(14px, 4vw, 25px); }
+.auth-toggle { display: grid; grid-template-columns: 1fr 1fr; }
+.auth-panel .account-form { max-width: none; }
+.auth-input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #51445c; border-radius: 8px; background: #111014; color: #f4eaf9; font: inherit; }
+.auth-password { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; }
+.auth-password .text-button { min-height: 30px; }
+.auth-hint { color: var(--muted); font-size: .8rem; }
+.auth-submit { width: 100%; margin-top: 4px; }
+.auth-link { margin-top: 7px; }
 .compact { min-height: 36px; font-size: .78rem; }
 .text-button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: var(--accent); background: none; border: 0; padding: 0; font-weight: 650; font-size: .85rem; text-decoration: none; }
 
